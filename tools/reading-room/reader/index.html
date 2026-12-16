@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reading Room</title>
+<style>
+  :root { --bg:#f6f1e7; --ink:#1d1a16; --muted:#7a7266; --rule:#d9d0bf; --accent:#8a3b1e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#15130f; --ink:#ece5d6; --muted:#9a917f; --rule:#2c2822; --accent:#e0925f; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:18px/1.65 Georgia, "Iowan Old Style", serif; }
+  header { position:sticky; top:0; background:var(--bg); border-bottom:1px solid var(--rule); padding:12px 16px; display:flex; gap:16px; align-items:center; z-index:2; }
+  header h1 { font-size:17px; margin:0; letter-spacing:.08em; text-transform:uppercase; }
+  nav button { font:inherit; font-size:15px; background:none; border:0; color:var(--muted); cursor:pointer; padding:4px 6px; }
+  nav button[aria-current="true"] { color:var(--ink); text-decoration:underline; text-underline-offset:5px; }
+  main { max-width:680px; margin:0 auto; padding:24px 16px 80px; }
+  .passage { padding:28px 0; border-bottom:1px solid var(--rule); }
+  .passage p { margin:0 0 10px; white-space:pre-line; }
+  .by { color:var(--muted); font-size:15px; }
+  .by a { color:var(--accent); }
+  .today { font-size:22px; }
+  .shelf h2 { font-size:14px; text-transform:uppercase; letter-spacing:.1em; color:var(--muted); margin:28px 0 6px; }
+  .book { display:block; width:100%; text-align:left; font:inherit; background:none; border:0; color:var(--ink); padding:8px 0; cursor:pointer; border-bottom:1px solid var(--rule); }
+  .book small { color:var(--muted); }
+  .toc button { display:block; font:inherit; font-size:16px; background:none; border:0; color:var(--accent); padding:4px 0; cursor:pointer; text-align:left; }
+  .text h3 { font-size:15px; text-transform:uppercase; letter-spacing:.08em; margin:30px 0 10px; }
+  .text .v { white-space:pre-line; padding-left:1em; }
+  .text .s { font-variant:small-caps; color:var(--muted); margin-bottom:0; }
+  .pager { display:flex; justify-content:space-between; margin-top:40px; }
+  .pager button, .back { font:inherit; font-size:15px; background:none; border:1px solid var(--rule); color:var(--ink); padding:6px 12px; cursor:pointer; border-radius:4px; }
+  .empty { color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Reading Room</h1>
+  <nav>
+    <button data-view="today" aria-current="true">Today</button>
+    <button data-view="feed">Feed</button>
+    <button data-view="shelf">Shelf</button>
+  </nav>
+</header>
+<main id="main"><p class="empty">Loading the library…</p></main>
+<script>
+// Serve the tool folder (so ../library/ is reachable), e.g.:  python3 -m http.server 8000  → /reader/
+const LIB = new URLSearchParams(location.search).get("lib") || "../library/";
+const main = document.getElementById("main");
+let index = null, feed = [], shardsLoaded = 0;
+const books = {};
+
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "onclick" ? n.addEventListener("click", v) : n.setAttribute(k, v);
+  for (const k of kids.flat()) n.append(k instanceof Node ? k : document.createTextNode(k ?? ""));
+  return n;
+};
+const getJSON = (p) => fetch(LIB + p).then((r) => { if (!r.ok) throw new Error(p + " " + r.status); return r.json(); });
+
+async function moreFeed() {
+  if (shardsLoaded >= index.shards) return false;
+  feed = feed.concat(await getJSON(`feed/${shardsLoaded++}.json`));
+  return true;
+}
+
+function passageCard(p, cls = "") {
+  const [slug, sec, , , text, where] = p, b = books[slug];
+  return el("div", { class: "passage " + cls },
+    el("p", {}, text),
+    el("div", { class: "by" }, `${b.author}, `, el("em", {}, b.title), where ? ` · ${where} · ` : " · ",
+      el("a", { href: "#", onclick: (e) => { e.preventDefault(); openBook(slug, sec); } }, "read on")));
+}
+
+// the same day gives the same passage for everyone using this library
+async function viewToday() {
+  while (await moreFeed());
+  const day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
+  main.replaceChildren(el("p", { class: "by" }, new Date().toDateString()), passageCard(feed[day % feed.length], "today"));
+}
+
+async function viewFeed() {
+  if (!feed.length) await moreFeed();
+  main.replaceChildren(...feed.map((p) => passageCard(p)));
+  const more = el("button", { class: "back", onclick: async () => { if (await moreFeed()) viewFeed(); else more.remove(); } }, "More");
+  if (shardsLoaded < index.shards) main.append(more);
+}
+
+function viewShelf() {
+  const byForm = {};
+  for (const b of index.books) (byForm[b.form] ||= []).push(b);
+  main.replaceChildren(...Object.entries(byForm).map(([form, list]) => el("section", { class: "shelf" },
+    el("h2", {}, form),
+    list.map((b) => el("button", { class: "book", onclick: () => openBook(b.slug, null) },
+      `${b.title} `, el("small", {}, `${b.author}${b.tr ? ", tr. " + b.tr : ""} · ${Math.round(b.words / 1000)}k words`))))));
+}
+
+async function openBook(slug, sec) {
+  const b = books[slug];
+  if (sec === null) {
+    main.replaceChildren(el("button", { class: "back", onclick: viewShelf }, "← Shelf"),
+      el("h2", {}, b.title), el("p", { class: "by" }, b.author, " · ", el("a", { href: b.src }, "Project Gutenberg")),
+      el("div", { class: "toc" }, b.sections.map(([t, w], i) => el("button", { onclick: () => openBook(slug, i) }, `${t}  `, el("small", {}, `${Math.max(1, Math.round(w / 230))} min`)))));
+    return;
+  }
+  const s = await getJSON(`${slug}/${sec}.json`);
+  const body = s.b.map(([k, t]) => k === "h" ? el("h3", {}, t) : el("p", { class: k }, t));
+  const nav = el("div", { class: "pager" },
+    sec > 0 ? el("button", { onclick: () => openBook(slug, sec - 1) }, "← Previous") : el("span"),
+    sec < b.sections.length - 1 ? el("button", { onclick: () => openBook(slug, sec + 1) }, "Next →") : el("span"));
+  main.replaceChildren(el("button", { class: "back", onclick: () => openBook(slug, null) }, "← Contents"),
+    el("article", { class: "text" }, el("h2", {}, `${b.title}: ${s.t}`), body), nav);
+  scrollTo(0, 0);
+}
+
+const views = { today: viewToday, feed: viewFeed, shelf: viewShelf };
+document.querySelectorAll("nav button").forEach((btn) => btn.addEventListener("click", () => {
+  document.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-current", x === btn));
+  views[btn.dataset.view]();
+}));
+
+getJSON("index.json").then((idx) => {
+  index = idx;
+  for (const b of idx.books) books[b.slug] = b;
+  viewToday();
+}).catch(() => {
+  main.replaceChildren(el("p", { class: "empty" }, "No library found. Run fetch.py and library.py, then serve this folder: python3 -m http.server 8000 → open /reader/"));
+});
+</script>
+</body>
+</html>

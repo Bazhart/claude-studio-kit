@@ -1,0 +1,14 @@
+node_modules/
+__pycache__/
+.venv/
+venv*/
+.env
+.env.*
+.DS_Store
+# reading-room build output and downloaded texts
+tools/reading-room/txt/
+tools/reading-room/library/
+tools/reading-room/daily.json
+tools/reading-room/daily.xml
+# video-depth output
+video-depth-out/

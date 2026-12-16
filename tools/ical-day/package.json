@@ -1,0 +1,10 @@
+{
+  "name": "ical-day",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Google Calendar (or any .ics) to a clean per-day timeline: recurring events expanded, exceptions respected, minutes in your time zone.",
+  "bin": { "ical-day": "cli.js" },
+  "scripts": { "test": "node test.js" },
+  "dependencies": { "ical.js": "^2.2.1" }
+}
