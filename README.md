@@ -48,8 +48,8 @@ cd tools/reading-room && python3 fetch.py && python3 library.py && python3 daily
 # what does my week look like?
 cd tools/ical-day && npm install && node cli.js "$GOOGLE_ICAL_URL" --days 7 --pretty
 
-# storyboard a music video in depth
-python3 tools/video-depth/video_depth.py my_clip.mp4 --reel
+# storyboard a music video in depth (set up depth-ghost first, see tools/video-depth)
+video-depth my_clip.mp4 --reel
 ```
 
 ## Sibling projects

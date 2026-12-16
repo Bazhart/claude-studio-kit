@@ -14,8 +14,11 @@ Use footage you own or have permission to use.
     python video_depth.py clip.mp4 --reel --clip-seconds 1.5 --max-scenes 12
     python video_depth.py clip.mp4 --threshold 0.2 -- --gamma 2.4 --lift 0.4   # flags after -- go to depth-ghost
 
-Needs: ffmpeg, and depth-ghost (https://github.com/Bazhart/depth-ghost) installed with its requirements.
-Point at it with --depth-ghost PATH or the DEPTH_GHOST environment variable.
+Needs: ffmpeg, and depth-ghost (https://github.com/Bazhart/depth-ghost) with its requirements.
+depth_ghost.py is found automatically if you ran depth-ghost's install.sh
+(~/.claude/skills/depth-ghost/scripts/depth_ghost.py) or cloned it next to this kit;
+otherwise pass --depth-ghost PATH or set DEPTH_GHOST. Run this script with a Python that
+has depth-ghost's requirements (after install.sh: ~/.depth-ghost/.venv/bin/python).
 """
 from __future__ import annotations
 
@@ -35,14 +38,15 @@ def die(msg: str) -> None:
 
 def find_depth_ghost(explicit: str | None) -> Path:
     here = Path(__file__).resolve()
+    in_repo = Path("skill/depth-ghost/scripts/depth_ghost.py")  # layout of github.com/Bazhart/depth-ghost
     candidates = [explicit, os.environ.get("DEPTH_GHOST"),
-                  str(Path.home() / ".claude/skills/depth-ghost/scripts/depth_ghost.py"),
-                  *(str(p / "depth-ghost" / "depth_ghost.py") for p in here.parents)]
+                  str(Path.home() / ".claude/skills/depth-ghost/scripts/depth_ghost.py"),  # after its install.sh
+                  *(str(p / "depth-ghost" / in_repo) for p in [Path.cwd(), *here.parents])]  # a clone nearby
     for c in candidates:
         if c and Path(c).is_file():
             return Path(c)
-    die("can't find depth_ghost.py. Clone depth-ghost and pass --depth-ghost /path/to/depth_ghost.py "
-        "(or set DEPTH_GHOST).")
+    die("can't find depth_ghost.py. Run depth-ghost's install.sh, or clone https://github.com/Bazhart/depth-ghost "
+        "and pass --depth-ghost /path/to/depth-ghost/skill/depth-ghost/scripts/depth_ghost.py (or set DEPTH_GHOST).")
 
 
 def duration_of(video: Path) -> float:
